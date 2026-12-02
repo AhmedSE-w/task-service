@@ -8,6 +8,7 @@ const workflowDal = require('../dal/workflow.dal');
 const DEFAULT_WORKFLOW = require('./default-workflow');
 const taskBatchItemDal = require('../dal/task-batch-item.dal');
 const {chunk} = require('./split');
+const {Op} = require('sequelize');
 
 const createTask = async (clientId, userId, data, outer) => {
   const {target, ...fields} = data;
@@ -24,7 +25,15 @@ const createTask = async (clientId, userId, data, outer) => {
       : {target_kind: 'batch'};
 
   const run = async (transaction) => {
-    let workflow = await workflowDal.findDefaultWorkflow(clientId, transaction);
+    let workflow = fields.workflow_id
+      ? await workflowDal.findClientWorkflow(clientId, fields.workflow_id, transaction)
+      : await workflowDal.findDefaultWorkflow(clientId, transaction);
+
+    if (fields.workflow_id && !workflow) {
+      const error = new Error('Workflow not found');
+      error.status = 400;
+      throw error;
+    }
 
     if (!workflow) {
       workflow = await workflowDal.createWorkflow(
@@ -33,7 +42,13 @@ const createTask = async (clientId, userId, data, outer) => {
       );
     }
     const task = await taskDal.createTask(
-      {...fields, ...columns, client_id: clientId, workflow_id: workflow.id},
+      {
+        ...fields,
+        ...columns,
+        client_id: clientId,
+        workflow_id: workflow.id,
+        status: workflow.statuses[0],
+      },
       transaction,
     );
 
@@ -98,7 +113,7 @@ const listTasks = async (clientId, userId, userRole, filters) => {
   }
 
   if (userRole === 'worker') {
-    where.assignee_id = userId;
+    where[Op.or] = [{assignee_id: userId}, {reviewer_id: userId}];
   }
 
   return taskDal.findTasks(where);
@@ -118,7 +133,7 @@ const getTask = async (clientId, taskId) => {
 
 const getVisibleTask = async (clientId, userId, userRole, taskId) => {
   const task = await getTask(clientId, taskId);
-  if (userRole === 'worker' && task.assignee_id !== userId) {
+  if (userRole === 'worker' && task.assignee_id !== userId && task.reviewer_id !== userId) {
     const error = new Error('Task not found');
     error.status = 404;
     throw error;
@@ -229,10 +244,10 @@ const transitionTask = async (clientId, userId, userRole, taskId, to, fields = {
     error.status = 403;
     throw error;
   }
-  if (task.target_kind === 'batch' && to === 'in_review') {
+  if (task.target_kind === 'batch' && to === 'done') {
     const items = await taskBatchItemDal.findItems(task.id);
     if (items.some((item) => item.decision === 'pending')) {
-      const error = new Error('Every item needs a decision before submitting');
+      const error = new Error('Every item needs a decision before approving');
       error.status = 400;
       throw error;
     }
@@ -299,15 +314,17 @@ const decideItem = async (clientId, userId, userRole, taskId, itemId, data) => {
   };
 
   if (task.target_kind !== 'batch') fail(400, 'Only batch tasks have items');
-  if (task.status !== 'in_progress')
-    fail(400, 'Items can only be decided while the task is in progress');
-  if (userId !== task.assignee_id) fail(403, 'Only the assignee can decide items');
+  if (task.status !== 'in_review')
+    fail(400, 'Items can only be decided while the task is in review');
+  if (userId === task.assignee_id) fail(403, 'You cannot decide items of your own task');
+  if (userRole === 'worker' && userId !== task.reviewer_id)
+    fail(403, 'Only the reviewer or a manager can decide items');
   if (data.decision === 'rejected' && !data.reason) fail(400, 'A rejected item needs a reason');
 
   const item = await taskBatchItemDal.findOneItem({id: itemId, task_id: task.id});
   if (!item) fail(404, 'Item not found');
 
-  return sequelize.transaction(async (transaction) => {
+  await sequelize.transaction(async (transaction) => {
     await taskEventDal.createTaskEvent(
       {
         task_id: task.id,
@@ -319,12 +336,17 @@ const decideItem = async (clientId, userId, userRole, taskId, itemId, data) => {
       },
       transaction,
     );
-    return taskBatchItemDal.updateItem(
+    await taskBatchItemDal.updateItem(
       item,
-      {decision: data.decision, decided_by: userId, reason: data.reason || null},
+      {
+        decision: data.decision,
+        decided_by: userId,
+        reason: data.decision === 'rejected' ? data.reason : null,
+      },
       transaction,
     );
   });
+  return showTask(clientId, userId, userRole, taskId);
 };
 
 module.exports = {
