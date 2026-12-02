@@ -219,7 +219,7 @@ const listComments = async (clientId, userId, userRole, taskId) => {
 };
 
 const transitionTask = async (clientId, userId, userRole, taskId, to, fields = {}) => {
-  const task = await getTask(clientId, taskId);
+  const task = await getVisibleTask(clientId, userId, userRole, taskId);
   const workflow = await workflowDal.findWorkflowById(task.workflow_id);
   const move = workflow.transitions.find((t) => t.from === task.status && t.to === to);
   if (!move) {

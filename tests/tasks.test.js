@@ -168,6 +168,9 @@ describe('GET /v1/tasks/:id', () => {
     expect((await request(app).get(url).set(worker)).status).toBe(404);
     expect((await request(app).get(`${url}/events`).set(worker)).status).toBe(404);
     expect((await request(app).get(`${url}/comments`).set(worker)).status).toBe(404);
+    expect(
+      (await request(app).post(`${url}/transition`).set(worker).send({to: 'in_progress'})).status,
+    ).toBe(404);
   });
   it('shows a task to the worker who reviews it', async () => {
     const created = await request(app)
