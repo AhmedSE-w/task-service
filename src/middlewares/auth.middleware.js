@@ -31,4 +31,18 @@ const authenticate = async (req, res, next) => {
   next();
 };
 
-module.exports = {authenticate, hashApiKey};
+const requireAdmin = (req, res, next) => {
+  if (req.userRole !== 'admin') {
+    return res.status(403).json({error: 'Only an admin can do this'});
+  }
+  next();
+};
+
+const requireManager = (req, res, next) => {
+  if (!['manager', 'admin'].includes(req.userRole)) {
+    return res.status(403).json({error: 'Only a manager can do this'});
+  }
+  next();
+};
+
+module.exports = {authenticate, hashApiKey, requireAdmin, requireManager};
