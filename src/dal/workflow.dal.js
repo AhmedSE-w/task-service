@@ -8,4 +8,12 @@ const createWorkflow = async (data, transaction) => {
   return Workflow.create(data, {transaction});
 };
 
-module.exports = {findDefaultWorkflow, createWorkflow};
+const findWorkflowById = async (id) => {
+  return Workflow.findByPk(id);
+};
+
+const findClientWorkflow = async (clientId, id, transaction) => {
+  return Workflow.findOne({where: {id, client_id: clientId}, transaction});
+};
+
+module.exports = {findDefaultWorkflow, createWorkflow, findWorkflowById, findClientWorkflow};
