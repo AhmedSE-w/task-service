@@ -9,6 +9,15 @@ const createTask = async (req, res) => {
   }
 };
 
+const createTasksBulk = async (req, res) => {
+  try {
+    const tasks = await taskService.createTasksBulk(req.clientId, req.userId, req.body);
+    res.status(201).json(tasks);
+  } catch (error) {
+    res.status(error.status || 400).json({error: error.message});
+  }
+};
+
 const listTasks = async (req, res) => {
   const tasks = await taskService.listTasks(req.clientId, req.userId, req.userRole, req.query);
   res.json(tasks);
@@ -16,12 +25,7 @@ const listTasks = async (req, res) => {
 
 const getTask = async (req, res) => {
   try {
-    const task = await taskService.getVisibleTask(
-      req.clientId,
-      req.userId,
-      req.userRole,
-      req.params.id,
-    );
+    const task = await taskService.showTask(req.clientId, req.userId, req.userRole, req.params.id);
     res.json(task);
   } catch (error) {
     res.status(error.status || 400).json({error: error.message});
@@ -110,6 +114,22 @@ const assignTask = async (req, res) => {
   }
 };
 
+const decideItem = async (req, res) => {
+  try {
+    const item = await taskService.decideItem(
+      req.clientId,
+      req.userId,
+      req.userRole,
+      req.params.id,
+      req.params.itemId,
+      req.body,
+    );
+    res.json(item);
+  } catch (error) {
+    res.status(error.status || 400).json({error: error.message});
+  }
+};
+
 module.exports = {
   createTask,
   listTasks,
@@ -120,4 +140,6 @@ module.exports = {
   listComments,
   transitionTask,
   assignTask,
+  decideItem,
+  createTasksBulk,
 };
