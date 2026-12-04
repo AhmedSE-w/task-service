@@ -340,6 +340,11 @@ paths:
           description: Invalid input
         '403':
           description: Only an admin can create a workflow
+    get:
+      summary: List the workflows of the client (any role)
+      responses:
+        '200':
+          description: The workflows of the client, oldest first
 components:
   schemas:
     TaskInput:

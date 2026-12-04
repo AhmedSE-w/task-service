@@ -11,4 +11,9 @@ const createWorkflow = async (clientId, data) => {
   return workflowDal.createWorkflow({...data, client_id: clientId});
 };
 
-module.exports = {createWorkflow};
+// Every role may read the workflows: a UI needs their moves to show the right buttons.
+const listWorkflows = async (clientId) => {
+  return workflowDal.findWorkflows(clientId);
+};
+
+module.exports = {createWorkflow, listWorkflows};
