@@ -9,4 +9,9 @@ const createWorkflow = async (req, res) => {
   }
 };
 
-module.exports = {createWorkflow};
+const listWorkflows = async (req, res) => {
+  const workflows = await workflowService.listWorkflows(req.clientId);
+  res.json(workflows);
+};
+
+module.exports = {createWorkflow, listWorkflows};

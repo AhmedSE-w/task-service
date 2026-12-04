@@ -5,9 +5,13 @@ const Client = require('../src/dal/models/client.model');
 const {hashApiKey} = require('../src/middlewares/auth.middleware');
 
 const headers = {'x-api-key': 'workflow-test-key', 'x-user-id': 'ahmed', 'x-user-role': 'admin'};
+let client;
 
 beforeAll(async () => {
-  await Client.create({name: 'Test client', api_key_hash: hashApiKey('workflow-test-key')});
+  client = await Client.create({
+    name: 'Test client',
+    api_key_hash: hashApiKey('workflow-test-key'),
+  });
 });
 
 afterAll(async () => {
@@ -97,5 +101,26 @@ describe('a task in a chosen workflow', () => {
         target: {kind: 'item', items: [{type: 'place', id: '2'}]},
       });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /v1/workflows', () => {
+  it('lists only the workflows of the client, also for a worker', async () => {
+    await request(app)
+      .post('/v1/workflows')
+      .set(headers)
+      .send({
+        name: 'Listed',
+        statuses: ['new', 'closed'],
+        transitions: [{from: 'new', to: 'closed', by: ['assignee']}],
+      });
+
+    const res = await request(app)
+      .get('/v1/workflows')
+      .set({...headers, 'x-user-role': 'worker'});
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((workflow) => workflow.name)).toContain('Listed');
+    expect(res.body.every((workflow) => workflow.client_id === client.id)).toBe(true);
   });
 });
