@@ -21,7 +21,7 @@ After 5 wrong tries, a username has to wait 15 minutes, even with the right pass
 Two environment variables are required:
 
 - `JWT_SECRET`: a random text of at least 32 characters that signs the tokens. Keep it secret.
-- `DEMO_USERS_PASSWORD`: the password of the demo users, read when they are first added.
+- `DEMO_USERS_PASSWORD`: the password of the demo users. To change it, set a new value and start the service again.
 
 ## API docs
 

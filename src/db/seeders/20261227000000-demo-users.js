@@ -1,6 +1,6 @@
 'use strict';
 
-const {hashPassword} = require('../../services/password');
+const {checkPassword, hashPassword} = require('../../services/password');
 
 const USERS = [
   {username: 'majed', name: 'Majed', role: 'admin'},
@@ -35,18 +35,20 @@ module.exports = {
       "SELECT id FROM clients WHERE name = 'Portal'",
     );
     const [saved] = await queryInterface.sequelize.query(
-      'SELECT username FROM users WHERE client_id = :clientId',
-      {replacements: {clientId: clients[0].id}},
+      'SELECT username, password_hash FROM users WHERE client_id = :clientId AND username IN (:names)',
+      {replacements: {clientId: clients[0].id, names: USERS.map((user) => user.username)}},
     );
 
-    // The seeders run on every start and hashing is slow on purpose,
-    // so hash only for the users who are not saved yet.
+    // The seeders run on every start and hashing is slow on purpose, so hash only when needed:
+    // for new users, or for everybody after DEMO_USERS_PASSWORD changed.
+    // They all have the same password, so checking one of them is enough.
+    const changed = saved.length > 0 && !(await checkPassword(password, saved[0].password_hash));
     const savedNames = saved.map((user) => user.username);
-    const newUsers = USERS.filter((user) => !savedNames.includes(user.username));
-    if (newUsers.length === 0) return;
+    const users = USERS.filter((user) => changed || !savedNames.includes(user.username));
+    if (users.length === 0) return;
 
     const rows = [];
-    for (const user of newUsers) {
+    for (const user of users) {
       rows.push({
         ...user,
         client_id: clients[0].id,
@@ -55,7 +57,11 @@ module.exports = {
         updated_at: new Date(),
       });
     }
-    await queryInterface.bulkInsert('users', rows);
+    // One statement, so either all of them get the new password or none.
+    await queryInterface.bulkInsert('users', rows, {
+      upsertKeys: ['client_id', 'username'],
+      updateOnDuplicate: ['password_hash', 'updated_at'],
+    });
   },
 
   async down(queryInterface) {
