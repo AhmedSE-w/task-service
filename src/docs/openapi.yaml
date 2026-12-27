@@ -368,6 +368,14 @@ paths:
       responses:
         '200':
           description: The workflows of the client, oldest first
+  /v1/users:
+    get:
+      summary: List the users of the client, to choose who gets a task (manager only)
+      responses:
+        '200':
+          description: The username, name and role of each user, sorted by name
+        '403':
+          description: Only a manager can list the users
 components:
   schemas:
     TaskInput:
