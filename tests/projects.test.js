@@ -1,13 +1,20 @@
+const crypto = require('crypto');
 const request = require('supertest');
 const app = require('../src/app');
 const sequelize = require('../src/config/database');
 const Client = require('../src/dal/models/client.model');
 const {hashApiKey} = require('../src/middlewares/auth.middleware');
+const {headersFor} = require('./helpers');
 
-const headers = {'x-api-key': 'project-test-key', 'x-user-id': 'ahmed', 'x-user-role': 'manager'};
+const testClient = {id: crypto.randomUUID(), apiKey: 'project-test-key'};
+const headers = headersFor(testClient, 'ahmed', 'manager');
 
 beforeAll(async () => {
-  await Client.create({name: 'Test client', api_key_hash: hashApiKey('project-test-key')});
+  await Client.create({
+    id: testClient.id,
+    name: 'Test client',
+    api_key_hash: hashApiKey('project-test-key'),
+  });
 });
 
 afterAll(async () => {
@@ -28,7 +35,7 @@ describe('POST /v1/projects', () => {
   it('refuses a worker', async () => {
     const res = await request(app)
       .post('/v1/projects')
-      .set({...headers, 'x-user-role': 'worker'})
+      .set(headersFor(testClient, 'ahmed', 'worker'))
       .send({name: 'Not allowed'});
 
     expect(res.status).toBe(403);

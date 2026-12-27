@@ -10,6 +10,8 @@ module.exports = async () => {
   process.env.DB_USER = container.getUsername();
   process.env.DB_PASSWORD = container.getPassword();
 
+  process.env.JWT_SECRET = 'a-secret-that-is-only-used-in-the-tests';
+
   execSync('pnpm exec sequelize-cli db:migrate', {stdio: 'inherit'});
 
   globalThis.dbContainer = container;

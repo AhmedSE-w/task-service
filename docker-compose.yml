@@ -26,6 +26,8 @@ services:
       DB_NAME: task_service
       DB_USER: task_service
       DB_PASSWORD: task_service
+      JWT_SECRET: only-for-local-development-never-in-production
+      DEMO_USERS_PASSWORD: local-demo-password
     depends_on:
       db:
         condition: service_healthy

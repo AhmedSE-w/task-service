@@ -1,14 +1,18 @@
+const crypto = require('crypto');
 const request = require('supertest');
 const app = require('../src/app');
 const sequelize = require('../src/config/database');
 const Client = require('../src/dal/models/client.model');
 const {hashApiKey} = require('../src/middlewares/auth.middleware');
+const {headersFor} = require('./helpers');
 
-const headers = {'x-api-key': 'workflow-test-key', 'x-user-id': 'ahmed', 'x-user-role': 'admin'};
+const testClient = {id: crypto.randomUUID(), apiKey: 'workflow-test-key'};
+const headers = headersFor(testClient, 'ahmed', 'admin');
 let client;
 
 beforeAll(async () => {
   client = await Client.create({
+    id: testClient.id,
     name: 'Test client',
     api_key_hash: hashApiKey('workflow-test-key'),
   });
@@ -36,7 +40,7 @@ describe('POST /v1/workflows', () => {
   it('refuses a manager', async () => {
     const res = await request(app)
       .post('/v1/workflows')
-      .set({...headers, 'x-user-role': 'manager'})
+      .set(headersFor(testClient, 'ahmed', 'manager'))
       .send({
         name: 'Not allowed',
         statuses: ['in_review', 'done'],
@@ -117,7 +121,7 @@ describe('GET /v1/workflows', () => {
 
     const res = await request(app)
       .get('/v1/workflows')
-      .set({...headers, 'x-user-role': 'worker'});
+      .set(headersFor(testClient, 'ahmed', 'worker'));
 
     expect(res.status).toBe(200);
     expect(res.body.map((workflow) => workflow.name)).toContain('Listed');

@@ -1,23 +1,16 @@
 const crypto = require('crypto');
 const clientDal = require('../dal/client.dal');
+const {readToken} = require('../services/token');
 
 const hashApiKey = (apiKey) => {
   return crypto.createHash('sha256').update(apiKey).digest('hex');
 };
 
-const ROLES = ['admin', 'manager', 'worker'];
-
-const authenticate = async (req, res, next) => {
+// Which app is calling?
+const checkApiKey = async (req, res, next) => {
   const apiKey = req.header('x-api-key');
-  const userId = req.header('x-user-id');
-  const userRole = req.header('x-user-role');
-
-  if (!apiKey || !userId) {
-    return res.status(401).json({error: 'x-api-key and x-user-id headers are required'});
-  }
-
-  if (!ROLES.includes(userRole)) {
-    return res.status(400).json({error: 'x-user-role must be admin, manager or worker'});
+  if (!apiKey) {
+    return res.status(401).json({error: 'x-api-key header is required'});
   }
 
   const client = await clientDal.findByApiKeyHash(hashApiKey(apiKey));
@@ -26,10 +19,33 @@ const authenticate = async (req, res, next) => {
   }
 
   req.clientId = client.id;
-  req.userId = userId;
-  req.userRole = userRole;
   next();
 };
+
+// Which user is calling? The id and the role come only from the signed token.
+const checkToken = (req, res, next) => {
+  const [type, token] = (req.header('authorization') || '').split(' ');
+  if (type.toLowerCase() !== 'bearer' || !token) {
+    return res.status(401).json({error: 'Please log in'});
+  }
+
+  let user;
+  try {
+    user = readToken(token);
+  } catch {
+    return res.status(401).json({error: 'Your login is not valid or has expired'});
+  }
+
+  if (user.client_id !== req.clientId) {
+    return res.status(401).json({error: 'This login belongs to another app'});
+  }
+
+  req.userId = user.sub;
+  req.userRole = user.role;
+  next();
+};
+
+const authenticate = [checkApiKey, checkToken];
 
 const requireAdmin = (req, res, next) => {
   if (req.userRole !== 'admin') {
@@ -45,4 +61,4 @@ const requireManager = (req, res, next) => {
   next();
 };
 
-module.exports = {authenticate, hashApiKey, requireAdmin, requireManager};
+module.exports = {authenticate, checkApiKey, hashApiKey, requireAdmin, requireManager};
