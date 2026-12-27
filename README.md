@@ -10,15 +10,22 @@ Requires Docker.
 docker compose up -d
 ```
 
-On start, the service runs the migrations and the seeder. The seeder adds a client named `Portal` with the dev API key `portal-dev-key`.
+On start, the service runs the migrations and the seeders. They add a client named `Portal` with the dev API key `portal-dev-key`, and 20 demo users such as `omar` (admin), `ali` (manager) and `ahmed` (worker). Their password is the value of `DEMO_USERS_PASSWORD`, which is `local-demo-password` in `docker-compose.yml`.
+
+## Login
+
+`POST /v1/login` with a username and a password returns a token (JWT) that works for 8 hours. Every other request sends it in the `Authorization: Bearer <token>` header. The service reads the user and the role only from this token.
+
+After 5 wrong tries, a username has to wait 15 minutes, even with the right password. The tries are counted in the memory of the server, so a restart clears them. Users who are already logged in are not affected.
+
+Two environment variables are required:
+
+- `JWT_SECRET`: a random text of at least 32 characters that signs the tokens. Keep it secret.
+- `DEMO_USERS_PASSWORD`: the password of the demo users, read when they are first added.
 
 ## API docs
 
-Open http://localhost:3000/docs, press **Authorize**, and set:
-
-- `x-api-key`: `portal-dev-key`
-- `x-user-id`: any user id, for example `ahmed`
-- `x-user-role`: `admin`, `manager` or `worker`
+Open http://localhost:3000/docs, press **Authorize**, and set `ApiKey` to `portal-dev-key`. Then run `POST /v1/login`, copy the token, press **Authorize** again and set it as `Token`.
 
 ## Tests
 

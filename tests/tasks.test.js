@@ -1,13 +1,20 @@
+const crypto = require('crypto');
 const request = require('supertest');
 const app = require('../src/app');
 const sequelize = require('../src/config/database');
 const Client = require('../src/dal/models/client.model');
 const {hashApiKey} = require('../src/middlewares/auth.middleware');
+const {headersFor} = require('./helpers');
 
-const headers = {'x-api-key': 'test-key', 'x-user-id': 'ahmed', 'x-user-role': 'manager'};
+const testClient = {id: crypto.randomUUID(), apiKey: 'test-key'};
+const headers = headersFor(testClient, 'ahmed', 'manager');
 
 beforeAll(async () => {
-  await Client.create({name: 'Test client', api_key_hash: hashApiKey('test-key')});
+  await Client.create({
+    id: testClient.id,
+    name: 'Test client',
+    api_key_hash: hashApiKey('test-key'),
+  });
 });
 
 afterAll(async () => {
@@ -24,7 +31,7 @@ describe('POST /v1/tasks', () => {
   it('refuses a worker creating a task', async () => {
     const res = await request(app)
       .post('/v1/tasks')
-      .set({...headers, 'x-user-role': 'worker'})
+      .set(headersFor(testClient, 'ahmed', 'worker'))
       .send({
         task_type: 'verify_poi',
         title: 'Not allowed',
@@ -32,14 +39,6 @@ describe('POST /v1/tasks', () => {
       });
 
     expect(res.status).toBe(403);
-  });
-
-  it('returns 400 for an unknown role', async () => {
-    const res = await request(app)
-      .get('/v1/tasks')
-      .set({...headers, 'x-user-role': 'apple'});
-
-    expect(res.status).toBe(400);
   });
 
   it('creates a task', async () => {
@@ -162,7 +161,7 @@ describe('GET /v1/tasks/:id', () => {
         target: {kind: 'item', items: [{type: 'poi', id: '40'}]},
         assignee_id: 'hisham',
       });
-    const worker = {...headers, 'x-user-role': 'worker'};
+    const worker = headersFor(testClient, 'ahmed', 'worker');
     const url = `/v1/tasks/${created.body.id}`;
 
     expect((await request(app).get(url).set(worker)).status).toBe(404);
@@ -183,7 +182,7 @@ describe('GET /v1/tasks/:id', () => {
         reviewer_id: 'sara',
         target: {kind: 'item', items: [{type: 'reviewer_test', id: '1'}]},
       });
-    const sara = {...headers, 'x-user-id': 'sara', 'x-user-role': 'worker'};
+    const sara = headersFor(testClient, 'sara', 'worker');
 
     const one = await request(app).get(`/v1/tasks/${created.body.id}`).set(sara);
     const list = await request(app).get('/v1/tasks?item_type=reviewer_test').set(sara);
@@ -223,7 +222,7 @@ describe('PATCH /v1/tasks/:id', () => {
 
     const res = await request(app)
       .patch(`/v1/tasks/${created.body.id}`)
-      .set({...headers, 'x-user-role': 'worker'})
+      .set(headersFor(testClient, 'ahmed', 'worker'))
       .send({priority: 'high'});
 
     expect(res.status).toBe(403);
@@ -312,7 +311,7 @@ describe('GET /v1/tasks', () => {
 
     const res = await request(app)
       .get('/v1/tasks?item_type=worker_test&assignee_id=hisham')
-      .set({...headers, 'x-user-role': 'worker'});
+      .set(headersFor(testClient, 'ahmed', 'worker'));
 
     expect(res.status).toBe(200);
     expect(res.body.map((t) => t.assignee_id)).toEqual([]);
@@ -411,7 +410,7 @@ describe('POST /v1/tasks/:id/transition', () => {
         reviewer_id: 'faisal',
       });
     const url = `/v1/tasks/${created.body.id}/transition`;
-    const hisham = {...headers, 'x-user-id': 'hisham', 'x-user-role': 'worker'};
+    const hisham = headersFor(testClient, 'hisham', 'worker');
 
     await request(app).post(url).set(hisham).send({to: 'in_progress'});
     await request(app).post(url).set(hisham).send({to: 'in_review'});
@@ -432,7 +431,7 @@ describe('POST /v1/tasks/:id/transition', () => {
         assignee_id: 'hisham',
       });
     const url = `/v1/tasks/${created.body.id}`;
-    const hisham = {...headers, 'x-user-id': 'hisham', 'x-user-role': 'worker'};
+    const hisham = headersFor(testClient, 'hisham', 'worker');
 
     await request(app).post(`${url}/transition`).set(hisham).send({to: 'in_progress'});
     await request(app).post(`${url}/transition`).set(hisham).send({to: 'in_review'});
@@ -485,7 +484,7 @@ describe('POST /v1/tasks/:id/assign', () => {
 
     const res = await request(app)
       .post(`/v1/tasks/${created.body.id}/assign`)
-      .set({...headers, 'x-user-role': 'worker'})
+      .set(headersFor(testClient, 'ahmed', 'worker'))
       .send({assignee_id: 'hisham'});
 
     expect(res.status).toBe(403);
@@ -493,7 +492,7 @@ describe('POST /v1/tasks/:id/assign', () => {
 });
 
 describe('POST /v1/tasks/:id/items/:itemId/decision', () => {
-  const reviewer = {...headers, 'x-user-id': 'faisal', 'x-user-role': 'worker'};
+  const reviewer = headersFor(testClient, 'faisal', 'worker');
 
   const submitBatch = async () => {
     const created = await request(app)
@@ -535,7 +534,7 @@ describe('POST /v1/tasks/:id/items/:itemId/decision', () => {
 
   it('lets a manager who is not the assignee decide an item', async () => {
     const batch = await submitBatch();
-    const manager = {...headers, 'x-user-id': 'sara', 'x-user-role': 'manager'};
+    const manager = headersFor(testClient, 'sara', 'manager');
 
     const res = await request(app)
       .post(`/v1/tasks/${batch.id}/items/${batch.items[0].id}/decision`)
@@ -628,7 +627,7 @@ describe('POST /v1/tasks/bulk', () => {
   it('refuses a worker', async () => {
     const res = await request(app)
       .post('/v1/tasks/bulk')
-      .set({...headers, 'x-user-role': 'worker'})
+      .set(headersFor(testClient, 'ahmed', 'worker'))
       .send({task: {task_type: 'cr_review', title: 'No'}, items});
 
     expect(res.status).toBe(403);

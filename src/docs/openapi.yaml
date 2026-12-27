@@ -11,6 +11,29 @@ paths:
         '200':
           description: The service is running
 
+  /v1/login:
+    post:
+      summary: Log in and get a token
+      security:
+        - ApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string, minLength: 1, maxLength: 100, example: ahmed}
+                password: {type: string, minLength: 1, maxLength: 200}
+      responses:
+        '200':
+          description: The token and the user
+        '401':
+          description: Wrong username or password
+        '429':
+          description: Too many wrong tries for this username
+
   /v1/tasks:
     post:
       summary: Create a task
@@ -378,15 +401,10 @@ components:
       type: apiKey
       in: header
       name: x-api-key
-    UserId:
-      type: apiKey
-      in: header
-      name: x-user-id
-    UserRole:
-      type: apiKey
-      in: header
-      name: x-user-role
+    Token:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
 security:
   - ApiKey: []
-    UserId: []
-    UserRole: []
+    Token: []
